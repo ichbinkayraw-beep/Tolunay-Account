@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlayFab Authentication</title>
+<script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+<style>
+:root{--bg:#0b0d12;--card:#12151c;--card2:#171b24;--line:#232836;--text:#e8ebf2;--mut:#8a92a6;--blue:#3b82f6;--green:#22c55e;--red:#ef4444;--amber:#f59e0b}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(1200px 600px at 50% -10%,#16203a 0,var(--bg) 60%);color:var(--text);font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;display:flex;align-items:center;justify-content:center;padding:20px}
+.card{width:100%;max-width:520px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.head{display:flex;gap:14px;align-items:center;margin-bottom:18px}
+.logo{width:44px;height:44px;border-radius:12px;background:linear-gradient(135deg,#6366f1,#8b5cf6);display:grid;place-items:center;font-size:22px}
+h1{font-size:18px;margin:0}.sub{font-size:12px;color:var(--mut);margin-top:2px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-bottom:18px}
+.tab{padding:10px 6px;text-align:center;font-size:11px;font-weight:700;letter-spacing:.06em;color:#5b6377;background:#0f1218}
+.tab.active{background:#14233f;color:var(--blue)}.tab.done{color:var(--green);background:#0f2218}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.full{grid-column:1/-1}
+label{display:block;font-size:12px;font-weight:600;color:var(--mut);margin-bottom:6px}
+.row{display:flex;gap:8px}
+input{width:100%;background:#0f1218;border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font-size:13px;outline:none;font-family:inherit}
+input:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(59,130,246,.15)}
+input[readonly]{color:#aeb6c8}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card2);color:var(--text);border-radius:10px;padding:10px 14px;font-size:13px;font-weight:600;font-family:inherit;white-space:nowrap}
+button:hover{background:#1d2330}button:disabled{opacity:.5;cursor:not-allowed}
+button.primary{background:var(--blue);border-color:var(--blue);color:#fff}button.primary:hover{background:#2f6fe0}
+.info{background:#0f1218;border:1px solid var(--line);border-radius:10px;padding:12px;font-size:12px;color:var(--mut);line-height:1.5}
+.info b{display:block;color:#b9c0d0;margin-bottom:4px}
+.actions{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
+.center{text-align:center}.big{font-size:40px}
+.code{font-size:34px;letter-spacing:.35em;font-weight:800;color:var(--green);background:#0f1218;border:1px dashed #2a3a30;border-radius:12px;padding:16px;margin:14px 0;user-select:all}
+.status{font-size:12px;color:var(--mut);margin-top:8px;min-height:18px}
+.status.err{color:var(--red)}.status.ok{color:var(--green)}
+.pulse{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--amber);margin-right:6px;animation:p 1s infinite}
+@keyframes p{50%{opacity:.25}}
+.hidden{display:none}
+details{margin-top:16px}summary{cursor:pointer;font-size:12px;color:var(--mut)}
+.log{background:#0a0c10;border:1px solid var(--line);border-radius:10px;padding:10px;font:11px/1.6 ui-monospace,Consolas,monospace;color:#9aa3b8;max-height:140px;overflow:auto;margin-top:8px}
+@media(max-width:480px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head"><div class="logo">🎮</div><div><h1>PlayFab Authentication</h1><div class="sub">Automated account creation &amp; email verification for Pixel Worlds</div></div></div>
+  <div class="tabs"><div class="tab active" id="t1">1. ACCOUNT</div><div class="tab" id="t2">2. VERIFY EMAIL</div><div class="tab" id="t3">3. CONNECT</div></div>
+
+  <!-- STEP 1 -->
+  <div id="s1">
+    <div class="grid">
+      <div><label>Display Name</label><div class="row"><input id="dn"><button id="dnGen" title="Rastgele">🎲</button></div></div>
+      <div><label>Email Address (Mail.tm)</label><div class="row"><input id="em" readonly placeholder="oluşturuluyor..."><button id="emGen" title="Yeni mail">↻</button></div></div>
+      <div><label>Password</label><input id="pw" type="text"></div>
+      <div><label>Confirm Password</label><input id="pw2" type="text"></div>
+      <div class="full"><label>Session Name (optional)</label><input id="sn" placeholder="e.g. MineBot Alpha"></div>
+      <div class="full"><label>Device ID (leave blank to auto-generate)</label><div class="row"><input id="dev"><button id="devGen">Generate</button></div></div>
+      <div class="full info"><b>What this does</b>Mail.tm üzerinde geçici bir inbox açar, kayıt isteğini gönderir ve gelen 6 haneli kodu otomatik yakalar.</div>
+    </div>
+    <div class="status" id="st1"></div>
+    <div class="actions"><button id="allGen">Hepsini Rastgele Yap</button><button class="primary" id="create">Create Account →</button></div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div id="s2" class="hidden center">
+    <div class="big">📨</div>
+    <h3 style="margin:6px 0">Check your inbox</h3>
+    <div class="sub" id="sentTo"></div>
+    <div class="code" id="codeBox">––––––</div>
+    <div class="status" id="st2"><span class="pulse"></span>Kod bekleniyor...</div>
+    <div class="actions" style="justify-content:center">
+      <button id="resend">Resend email</button>
+      <button id="copy">Kodu Kopyala</button>
+      <button class="primary" id="verify" disabled>Verify →</button>
+    </div>
+  </div>
+
+  <!-- STEP 3 -->
+  <div id="s3" class="hidden center">
+    <div class="big">✅</div>
+    <h3 style="margin:6px 0;color:var(--green)">Done</h3>
+    <div class="info" style="text-align:left" id="summary"></div>
+    <div class="actions" style="justify-content:center"><button id="again">Yeni Hesap</button></div>
+  </div>
+
+  <details>
+    <summary>⚙ Ayarlar / Log</summary>
+    <div style="margin-top:10px"><label>Backend URL (PlayFab kayıt servisin, boşsa TEST modu)</label>
+    <input id="api" placeholder="https://senin-backend.onrender.com"></div>
+    <div style="margin-top:10px"><label>EmailJS Public Key</label><input id="ejKey" placeholder="public key"></div>
+    <div class="grid" style="margin-top:10px">
+      <div><label>EmailJS Service ID</label><input id="ejSvc" placeholder="service_xxxxx"></div>
+      <div><label>EmailJS Template ID</label><input id="ejTpl" placeholder="template_xxxxx"></div>
+    </div>
+    <div class="info" style="margin-top:10px"><b>EmailJS template ayarı</b>Template'de <i>To Email</i> alanına <code>{{to_email}}</code> yaz. İçerikte <code>{{code}}</code> değişkenini kullan. Backend URL boşsa Create ve Resend, bu ayarlarla temp adrese rastgele 6 haneli kod yollar.</div>
+    <div class="log" id="log"></div>
+  </details>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const MAIL='https://api.mail.tm';
+let S={token:null,addr:null,mpw:null,timer:null,seen:new Set(),code:null};
+
+const log=m=>{const d=$('log');d.innerHTML+=`[${new Date().toLocaleTimeString()}] ${m}<br>`;d.scrollTop=d.scrollHeight};
+const rnd=n=>[...crypto.getRandomValues(new Uint8Array(n))].map(b=>'abcdefghijklmnopqrstuvwxyz0123456789'[b%36]).join('');
+const hex=n=>[...crypto.getRandomValues(new Uint8Array(n/2))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const pass=()=>{const c='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';return [...crypto.getRandomValues(new Uint8Array(12))].map(b=>c[b%c.length]).join('')+'!7'};
+const names=['Pixel','Miner','Kota','Blaze','Nova','Rogue','Echo','Zeno','Luna','Drift','Frost','Byte'];
+const fakeName=()=>names[Math.floor(Math.random()*names.length)]+Math.floor(Math.random()*9000+100);
+const setTab=n=>{[1,2,3].forEach(i=>{$('t'+i).className='tab'+(i<n?' done':i==n?' active':'');$('s'+i).classList.toggle('hidden',i!=n)})};
+const status=(id,msg,cls='')=>{const e=$(id);e.className='status '+cls;e.innerHTML=msg};
+
+$('api').value=localStorage.getItem('api')||'';
+$('api').onchange=()=>localStorage.setItem('api',$('api').value.trim().replace(/\/$/,''));
+const API=()=>$('api').value.trim().replace(/\/$/,'');
+
+['ejKey','ejSvc','ejTpl'].forEach(id=>{$(id).value=localStorage.getItem(id)||'';$(id).onchange=()=>localStorage.setItem(id,$(id).value.trim())});
+const ejReady=()=>$('ejKey').value.trim()&&$('ejSvc').value.trim()&&$('ejTpl').value.trim()&&window.emailjs;
+async function sendTestCode(){
+  const code=String(Math.floor(100000+Math.random()*900000));
+  await emailjs.send($('ejSvc').value.trim(),$('ejTpl').value.trim(),
+    {to_email:S.addr,email:S.addr,code:code,message:'Verification code: '+code},
+    {publicKey:$('ejKey').value.trim()});
+  log('EmailJS ile kod gönderildi: '+code);
+}
+
+async function mt(path,opt={}){
+  const r=await fetch(MAIL+path,{...opt,headers:{'Content-Type':'application/json',...(S.token?{Authorization:'Bearer '+S.token}:{}),...(opt.headers||{})}});
+  if(!r.ok)throw new Error(`Mail.tm ${r.status}`);
+  return r.status==204?null:r.json();
+}
+
+async function newMailbox(){
+  $('em').value='';$('em').placeholder='oluşturuluyor...';
+  try{
+    const d=await mt('/domains');const dom=d['hydra:member'][0].domain;
+    S.addr=`${rnd(10)}@${dom}`;S.mpw=pass();
+    await mt('/accounts',{method:'POST',body:JSON.stringify({address:S.addr,password:S.mpw})});
+    const t=await mt('/token',{method:'POST',body:JSON.stringify({address:S.addr,password:S.mpw})});
+    S.token=t.token;S.seen=new Set();S.code=null;
+    $('em').value=S.addr;log('Mailbox: '+S.addr);
+  }catch(e){status('st1','Mail oluşturulamadı: '+e.message+' — ↻ ile tekrar dene','err');log(e.message)}
+}
+
+function fillAll(){$('dn').value=fakeName();const p=pass();$('pw').value=p;$('pw2').value=p;$('sn').value='Session-'+rnd(4).toUpperCase();$('dev').value=hex(40)}
+
+async function post(path,body){
+  const u=API();if(!u)return{test:true};
+  const r=await fetch(u+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||j.message||('HTTP '+r.status));
+  return j;
+}
+
+function stopPoll(){clearInterval(S.timer);S.timer=null}
+function startPoll(){
+  stopPoll();
+  const tick=async()=>{
+    try{
+      const l=await mt('/messages');
+      for(const m of l['hydra:member']){
+        if(S.seen.has(m.id))continue;S.seen.add(m.id);
+        const full=await mt('/messages/'+m.id);
+        const txt=[m.subject,m.intro,full.text,(full.html||[]).join(' ').replace(/<[^>]+>/g,' ')].join(' ');
+        const mm=txt.match(/\b(\d{6})\b/);
+        log(`Mail geldi: "${m.subject}" from ${m.from?.address}`);
+        if(mm){S.code=mm[1];$('codeBox').textContent=S.code;status('st2','✔ Kod alındı','ok');$('verify').disabled=false}
+      }
+    }catch(e){log('poll: '+e.message)}
+  };
+  tick();S.timer=setInterval(tick,4000);
+}
+
+$('dnGen').onclick=()=>$('dn').value=fakeName();
+$('emGen').onclick=newMailbox;
+$('devGen').onclick=()=>$('dev').value=hex(40);
+$('allGen').onclick=fillAll;
+
+$('create').onclick=async()=>{
+  if(!S.token)return status('st1','Önce mail oluşmalı','err');
+  if(!$('dn').value.trim())return status('st1','Display name boş','err');
+  if($('pw').value.length<8)return status('st1','Şifre en az 8 karakter','err');
+  if($('pw').value!==$('pw2').value)return status('st1','Şifreler eşleşmiyor','err');
+  if(!$('dev').value.trim())$('dev').value=hex(40);
+  $('create').disabled=true;status('st1','<span class="pulse"></span>Kayıt gönderiliyor...');
+  try{
+    const r=await post('/register',{displayName:$('dn').value,email:S.addr,password:$('pw').value,deviceId:$('dev').value,sessionName:$('sn').value});
+    log(r.test?'TEST modu: backend yok':'Register OK');
+    if(r.test&&ejReady()){await sendTestCode()}
+    $('sentTo').textContent='Gönderildi: '+S.addr;
+    $('codeBox').textContent='––––––';$('verify').disabled=true;
+    status('st2','<span class="pulse"></span>Kod bekleniyor...'+(r.test?' (TEST: bu adrese mail gönder)':''));
+    setTab(2);startPoll();
+  }catch(e){status('st1',e.message,'err');log(e.message)}
+  $('create').disabled=false;
+};
+
+$('resend').onclick=async()=>{
+  try{
+    if(!API()&&ejReady()){await sendTestCode()}else{await post('/resend',{email:S.addr})}
+    log('Resend istendi');status('st2','<span class="pulse"></span>Yeni kod bekleniyor...');$('verify').disabled=true;$('codeBox').textContent='––––––'}
+  catch(e){status('st2',e.message,'err')}
+};
+$('copy').onclick=()=>{if(S.code){navigator.clipboard.writeText(S.code);status('st2','Kopyalandı','ok')}};
+$('verify').onclick=async()=>{
+  try{
+    await post('/verify',{email:S.addr,code:S.code,deviceId:$('dev').value,sessionName:$('sn').value});
+    stopPoll();
+    $('summary').innerHTML=`<b>Hesap hazır</b>Display: ${$('dn').value}<br>Email: ${S.addr}<br>Session: ${$('sn').value||'-'}<br>Device: ${$('dev').value}`;
+    setTab(4);$('t3').className='tab done';$('s3').classList.remove('hidden');
+  }catch(e){status('st2',e.message,'err')}
+};
+$('again').onclick=()=>{stopPoll();setTab(1);fillAll();newMailbox();status('st1','')};
+
+fillAll();newMailbox();
+</script>
+</body>
+</html>
