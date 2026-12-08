@@ -174,13 +174,18 @@ details[open] summary::after{content:'–'}
   <details>
     <summary>⚙ Ayarlar &amp; Log</summary>
     <div class="set">
-      <div><label>Backend URL <small>(boşsa TEST modu)</small></label><input id="api" placeholder="https://senin-backend.onrender.com"></div>
+      <div class="note" style="flex-direction:column;gap:6px">
+        <div><b>Hızlı kurulum:</b> Sadece mail yakalamayı denemek istiyorsan <b>hiçbir şey doldurma</b>. Temp adrese kendi mailinden kod at, ekranda çıkar.</div>
+        <div id="chips" style="display:flex;gap:8px;flex-wrap:wrap"></div>
+      </div>
+      <div><label>Backend URL <small>(PlayFab servisin yoksa BOŞ bırak)</small></label><input id="api" placeholder="https://senin-backend.onrender.com"></div>
       <div><label>EmailJS Public Key</label><input id="ejKey" placeholder="public key"></div>
       <div class="grid">
         <div><label>EmailJS Service ID</label><input id="ejSvc" placeholder="service_xxxxx"></div>
         <div><label>EmailJS Template ID</label><input id="ejTpl" placeholder="template_xxxxx"></div>
       </div>
-      <div class="note">Template'de <b>To Email</b> alanına <code>{{to_email}}</code>, içeriğe <code>{{code}}</code> yaz. Backend URL boşsa Create ve Resend, temp adrese rastgele 6 haneli kod yollar.</div>
+      <div class="note">EmailJS kullanacaksan: template'de <b>To Email</b> alanına <code>{{to_email}}</code>, içeriğe <code>{{code}}</code> yaz. Üç alan doluysa ve Backend URL boşsa Create ve Resend, temp adrese rastgele 6 haneli kod yollar.</div>
+      <button id="ejTest">📤 EmailJS ile test kodu gönder</button>
       <div class="log" id="log"></div>
     </div>
   </details>
@@ -231,7 +236,12 @@ async function mt(path,opt={}){
   const headers={};
   if(opt.body)headers['Content-Type']='application/json';
   if(S.token)headers['Authorization']='Bearer '+S.token;
-  const r=await fetch(BASE+path,{...opt,headers});
+  const ctl=new AbortController();
+  const to=setTimeout(()=>ctl.abort(),7000);
+  let r;
+  try{r=await fetch(BASE+path,{...opt,headers,signal:ctl.signal})}
+  catch(e){throw new Error(e.name==='AbortError'?'zaman aşımı (7sn)':(e.message||'ağ hatası'))}
+  finally{clearTimeout(to)}
   if(!r.ok)throw new Error(`Mail API ${r.status}`);
   return r.status==204?null:r.json();
 }
@@ -250,17 +260,21 @@ async function newMailbox(){
   stopPoll();$('em').value='';$('em').placeholder='oluşturuluyor...';
   status('st1','');
   let lastErr='';
-  for(const base of PROVIDERS){
-    for(let i=0;i<2;i++){
+  for(let round=0;round<2;round++){
+    for(const base of PROVIDERS){
+      const name=base.replace('https://api.','');
+      status('st1','<span class="pulse"></span>'+name+' deneniyor...');
       try{
         await tryProvider(base);
+        status('st1','');
         S.seen=new Set();S.code=null;
         $('em').value=S.addr;log('Mailbox ('+base.replace('https://api.','')+'): '+S.addr);
         return true;
-      }catch(e){lastErr=e.message;log(base+' hata: '+e.message);await sleep(700)}
+      }catch(e){lastErr=e.message;log(name+' hata: '+e.message);await sleep(500)}
     }
   }
-  status('st1','Mail oluşturulamadı ('+lastErr+'). Sayfayı normal tarayıcıda (Safari/Chrome) aç, reklam engelleyiciyi kapat ve ↻ ile tekrar dene.','err');
+  $('em').placeholder='oluşturulamadı';
+  status('st1','Mail oluşturulamadı ('+lastErr+'). Bu sayfa uygulama önizlemesinde değil, <b>Safari/Chrome\'da gerçek linkten</b> açılmalı. VPN/reklam engelleyiciyi kapat, sonra ↻ bas.','err');
   return false;
 }
 
@@ -292,6 +306,21 @@ function startPoll(){
   };
   tick();S.timer=setInterval(tick,4000);
 }
+
+function chips(){
+  const c=(ok,t)=>`<span style="font-size:11px;font-weight:600;padding:4px 10px;border-radius:999px;background:${ok?'#e8f7ee':'#fff'};color:${ok?'#16a34a':'#6b7186'};border:1px solid ${ok?'#bfe8cd':'#d9dce8'}">${t}</span>`;
+  $('chips').innerHTML=c(!API(),API()?'Backend: AKTİF':'Mod: TEST')+c(!!ejReady(),ejReady()?'EmailJS: hazır':'EmailJS: boş');
+}
+['api','ejKey','ejSvc','ejTpl'].forEach(id=>$(id).addEventListener('input',()=>{
+  localStorage.setItem(id,$(id).value.trim().replace(/\/$/,''));chips();
+}));
+chips();
+$('ejTest').onclick=async()=>{
+  if(!S.addr)return log('Önce mail oluşmalı');
+  if(!ejReady())return log('EmailJS alanları eksik');
+  try{await sendTestCode();status('st1','Test kodu gönderildi, 2. adımda göreceksin','ok')}
+  catch(e){log('EmailJS hata: '+(e.text||e.message||JSON.stringify(e)));status('st1','EmailJS hatası: '+(e.text||e.message||'ayarları kontrol et'),'err')}
+};
 
 $('dnGen').onclick=()=>$('dn').value=fakeName();
 $('emGen').onclick=newMailbox;
